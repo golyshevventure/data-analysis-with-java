@@ -44,26 +44,27 @@
 - [x] ✅ Проверено: `git check-ignore -v .env` → правило в `.gitignore` (строка 42), файл игнорируется.
 
 ## 3. Инициализация локального репозитория
-- [x] ✅ `git init -b main` → `Initialized empty Git repository .../.git/`.
-- [ ] ⬜ Задать ЛОКАЛЬНО автора коммитов (`git config user.name` / `user.email`). *Ждёт валидного токена — имя/почту возьмём из аккаунта GitHub.*
-- [ ] ⬜ `git add -A` (в индексе ожидаются `.gitignore, TODO.md, pom.xml, src/`; `.env` — НЕ должен появиться).
-- [ ] ⬜ Первый коммит: `git commit -m "Initial commit: Grants CSV parser (Java)"`.
+- [x] ✅ `git init -b main`.
+- [x] ✅ Локальный автор коммитов: `user.name = Nikita`, `user.email = golyshevventure@gmail.com` (аккаунт `golyshevventure`).
+- [x] ✅ `git add -A`; в индекс попали `.gitignore, TODO.md, pom.xml, src/...`; `.env` в индекс НЕ попал (проверено).
+- [x] ✅ Первый коммит: `7054545 Initial commit: Grants CSV parser (Java)`.
 
 ## 4. Создать репозиторий на GitHub
-- [x] ❌ **БЛОКЕР.** Проверка токена `GET https://api.github.com/user` → `HTTP/1.1 401 Unauthorized`, тело: `{"message": "Bad credentials"}`. Формат токена валиден (40 символов, `ghp_` + 36 [A-Za-z0-9]), ответ от настоящего GitHub (`Server: github.com`, `X-GitHub-Request-Id`). **Вывод: токен недействителен (отозван/истёк/скопирован с ошибкой). Нужен новый токен.**
-- [ ] ⬜ (после нового токена) Создать репозиторий `POST /user/repos` (имя `data-analysis-with-java`, `private=false`).
-- [ ] ⬜ Добавить remote `origin` (чистый URL без токена).
+- [x] ✅ Токен (заменённый) проверен: `GET /user` → `200 OK`, аккаунт `golyshevventure`, scope `repo` есть.
+- [x] ✅ Создан публичный репозиторий `golyshevventure/data-analysis-with-java` (`POST /user/repos` → `201 Created`).
+- [x] ✅ Remote `origin` = `https://github.com/golyshevventure/data-analysis-with-java.git` (чистый, без токена).
 
 ## 5. Первый пуш
-- [ ] ⬜ Настроить безопасную передачу токена без записи в `.git/config`/командную строку (временный askpass из `.env`).
-- [ ] ⬜ `git push -u origin main`.
-- [ ] ⬜ Убедиться, что на удалённом репозитории НЕТ `.env` и служебных папок.
+- [x] ✅ Токен передан без записи в `.git/config`/историю: одноразовый URL + `credential.helper=` + `GIT_TERMINAL_PROMPT=0`; временный cred-файл удалён.
+- [x] ✅ `git push main -> main` → `* [new branch] main -> main`, exit 0.
+- [x] ✅ На GitHub НЕТ `.env`/служебных папок (см. Этап 6).
 
 ## 6. Проверка и завершение
-- [ ] ⬜ `git remote -v` (URL чистый, без токена).
-- [ ] ⬜ `git log --oneline` (есть начальный коммит).
-- [ ] ⬜ Через API подтвердить, что файлы на месте, а `.env` отсутствует.
-- [ ] ⬜ Внести финальные отметки в этот `TODO.md`.
+- [x] ✅ `git remote -v` — URL чистый, без токена.
+- [x] ✅ `git log --oneline` — `7054545 Initial commit...`.
+- [x] ✅ API: root = `.gitignore, TODO.md, pom.xml, src`; `GET /contents/.env` → **404** (отсутствует); дерево содержит `src/main/java/Grant.java`, `main.java`, `src/main/resources/Гранты.csv`.
+- [x] ✅ Upstream: `git status -sb` = `## main...origin/main` (без ahead/behind).
+- [x] ✅ Отметки внесены в этот `TODO.md`.
 
 ---
 
@@ -72,13 +73,17 @@
 | Дата/время | Этап | Что сделано | Статус |
 |---|---|---|---|
 | 2026-11-27 15:38 | 1 | Создан TODO.md с планом | ✅ |
-| 2026-11-27 15:44 | 2 | Создан `.env` (53 байта), удалены `.env.env`/`.env.txt`, дополнен `.gitignore` (`.env`, `.env.*`, `.idea/`, `.aiforopenide/`) | ✅ |
-| 2026-11-27 15:44 | 2 | `git check-ignore .env` подтвердил игнорирование; `git status` показывает только `.gitignore, TODO.md, pom.xml, src/` | ✅ |
-| 2026-11-27 15:45 | 3 | `git init -b main` выполнено | ✅ |
-| 2026-11-27 15:46 | 4 | Проверка токена: **HTTP 401 Bad credentials** — токен недействителен | ❌ |
+| 2026-11-27 15:44 | 2 | Создан `.env`, удалены дубли `.env.env`/`.env.txt`, дополнен `.gitignore`; `git check-ignore` подтвердил | ✅ |
+| 2026-11-27 15:45 | 3 | `git init -b main` | ✅ |
+| 2026-11-27 15:46 | 4 | Токен v1 → **HTTP 401 Bad credentials** (недействителен) | ❌ |
+| 2026-11-27 15:56 | 3 | Новый токен OK (200, `golyshevventure`); config, add, commit `7054545` | ✅ |
+| 2026-11-27 15:56 | 4 | Репозиторий `data-analysis-with-java` создан (201, public) | ✅ |
+| 2026-11-27 15:56 | 5 | Push `main -> main` успешно, exit 0 | ✅ |
+| 2026-11-27 15:56 | 6 | Проверки: `.env`=404, upstream `origin/main`, файлы на месте | ✅ |
 
 ## Примечания / риски
-- **Главный риск безопасности:** если закоммитить `.env` хоть раз, токен попадёт в историю git — придётся отзывать токен. Поэтому `.env` в `.gitignore` и проверяется ДО первого коммита (проверено ✅).
-- **Текущий блокер:** предоставленный GitHub-токен не проходит аутентификацию. Нужен новый classic-токен со scope `repo` (Settings → Developer settings → Personal access tokens → Generate new token (classic), галочка `repo`). После замены `.env` продолжим: Этап 3 (config/add/commit) → Этапы 4–6.
-- `mvn` не установлен: локально из терминала проект не собрать, но IDEA собирает своим JDK 27. Для задачи «версионирование + пуш» это не мешает.
-- Токен нигде не печатается в чат и не попадает в файлы проекта, кроме `.env` (который под `.gitignore`).
+- **Безопасность:** `.env` в `.gitignore`; проверено до первого коммита и после пуша (на GitHub `GET /contents/.env` → 404). В историю токен не попал.
+- **Как пушить дальше:** `git add -A && git commit -m "..." && git push`. Токен хранится только в `.env` (не в `.git/config`); скажешь — настрою удобный постоянный способ (credential helper, читающий `.env`), чтобы не подставлять его каждый раз.
+- `mvn` не установлен: локально из терминала проект не собрать, но IDEA собирает своим JDK 27. Для версионирования/пуша не мешает.
+- Папка проекта синкается в OneDrive, а `.env` с токеном лежит внутри неё → секрет уезжает в облако. По-хорошему вынести `.env` за пределы OneDrive; скажешь — сделаю.
+- **Старый (первый) токен** был недействителен — если он реальный, стоит отозвать на GitHub.
