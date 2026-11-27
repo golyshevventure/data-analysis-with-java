@@ -12,6 +12,52 @@
         <maven.compiler.source>27</maven.compiler.source>
         <maven.compiler.target>27</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Версия Lombok вынесена в свойство, чтобы менять в одном месте. -->
+        <lombok.version>1.18.48</lombok.version>
     </properties>
+
+    <!--
+      ЗАВИСИМОСТИ ПРОЕКТА
+      -------------------
+      Lombok нужен ТОЛЬКО на этапе компиляции: он читает аннотации (@Data и др.)
+      и генерирует за нас методы get/set/toString/equals/hashCode и конструкторы.
+      Поэтому scope = provided — в готовую сборку (и в рантайм) Lombok НЕ попадает:
+      к моменту выполнения все нужные методы уже «зашиты» в скомпилированный класс.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+              maven-compiler-plugin c annotationProcessorPaths + proc=full:
+              гарантирует, что Lombok как ОБРАБОТЧИК АННОТАЦИЙ запустится при сборке.
+              proc=full особенно важно на JDK 23+, где обработка аннотаций по умолчанию
+              отключена (иначе get/set/конструкторы просто не сгенерируются и будет
+              ошибка компиляции «cannot find symbol: method getX()»).
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <proc>full</proc>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>
