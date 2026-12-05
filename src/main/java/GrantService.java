@@ -5,11 +5,12 @@ import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * КЛАСС БИЗНЕС-ЛОГИКИ программы: читает CSV-файл с грантами и заполняет массив объектов {@link Grant}.
+ * КЛАСС БИЗНЕС-ЛОГИКИ программы: читает CSV-файл с грантами и заполняет коллекцию объектов {@link Grant}.
  *
  * <p>Раньше вся эта работа лежала в {@code main}. Теперь она вынесена в отдельный класс,
  * и у каждого класса своя зона ответственности:</p>
@@ -17,7 +18,7 @@ import java.util.List;
  * <pre>
  *   main          — «пульт»: создать сервис и попросить его напечатать результат;
  *   GrantService  — «мозг»: найти файл, прочитать строки, проверить их,
- *                   разобрать поля, создать объекты Grant и сложить их в массив;
+ *                   разобрать поля, создать объекты Grant и сложить их в ArrayList;
  *   Grant         — «данные»: хранить поля одной записи и уметь себя печатать.
  * </pre>
  *
@@ -27,7 +28,7 @@ import java.util.List;
  *   GrantService service = new GrantService();
  * </pre>
  *
- * <p>уже означает «прочитай файл и заполни массив». Отдельный метод {@code read()} или
+ * <p>уже означает «прочитай файл и заполни список». Отдельный метод {@code read()} или
  * {@code load()} вызывать не нужно и нельзя забыть: объект не может существовать
  * в «полуготовом» виде — либо он создан вместе с данными, либо создание завершилось
  * исключением. Это называется «инициализация в конструкторе».</p>
@@ -37,11 +38,15 @@ import java.util.List;
  *   <li>запоминает путь к ресурсу (по умолчанию {@code /Гранты.csv});</li>
  *   <li>открывает ресурс из classpath и читает все непустые строки данных
  *       (первая строка-заголовок пропускается);</li>
- *   <li>считает, сколько строк корректны, — это будущий размер массива;</li>
- *   <li>создаёт {@code Grant[]} и заполняет его объектами, а некорректные строки
- *       складывает в список {@code skippedLines};</li>
- *   <li>сохраняет готовый массив в поле {@code grants}.</li>
+ *   <li>создаёт {@code ArrayList<Grant>} и добавляет в него объект для каждой корректной
+ *       строки, а некорректные строки складывает в список {@code skippedLines};</li>
+ *   <li>сохраняет готовый список в поле {@code grants}.</li>
  * </ol>
+ *
+ * <p><b>Почему {@code ArrayList}, а не массив.</b> Массив требует заранее знать точный
+ * размер: пришлось бы сначала считать корректные строки, а потом создавать массив.
+ * {@code ArrayList} растёт сам при каждом {@code add()}, поэтому достаточно одного прохода
+ * по строкам, и в списке не бывает пустых ({@code null}) ячеек.</p>
  *
  * <p><b>Обработка ошибок:</b> поток закрывается автоматически (try-with-resources),
  * ошибки ввода-вывода и отсутствие файла превращаются в {@link IllegalStateException}
@@ -58,10 +63,11 @@ public class GrantService implements GrantAnalyzer {
     private final String resourcePath;
 
     /**
-     * Готовый массив грантов. Поле {@code final}: ссылку нельзя переприсвоить после
-     * конструктора, поэтому массив всегда соответствует прочитанному файлу.
+     * Готовый список грантов. Выбран {@code ArrayList}: размер не нужно знать заранее,
+     * список растёт по мере добавления. Поле {@code final}: саму коллекцию нельзя
+     * заменить другой после конструктора, поэтому она всегда соответствует файлу.
      */
-    private final Grant[] grants;
+    private final List<Grant> grants;
 
     /** Строки, которые не удалось превратить в объект Grant (для отчёта). */
     private final List<String> skippedLines = new ArrayList<>();
@@ -80,8 +86,8 @@ public class GrantService implements GrantAnalyzer {
     /**
      * Создаёт сервис для указанного ресурса и сразу читает его.
      *
-     * <p>Именно здесь, в конструкторе, выполняются шаги 2–5 из описания класса:
-     * чтение строк, подсчёт корректных записей, создание массива и его заполнение.
+     * <p>Именно здесь, в конструкторе, выполняются шаги 2–4 из описания класса:
+     * чтение строк, создание списка и его заполнение.
      * После возврата из конструктора объект полностью готов к работе.</p>
      *
      * @param resourcePath путь к CSV в classpath (начинается с «/»)
@@ -98,11 +104,11 @@ public class GrantService implements GrantAnalyzer {
         List<String> dataLines = readDataLines();
         this.totalDataLines = dataLines.size();
 
-        // Шаги 3–5: считаем корректные записи, создаём и заполняем массив.
+        // Шаги 3–4: создаём список и добавляем в него объекты Grant.
         this.grants = buildGrants(dataLines);
 
-        System.out.println("GrantService: чтение завершено, массив заполнен ("
-                + grants.length + " объектов, пропущено " + skippedLines.size() + ")");
+        System.out.println("GrantService: чтение завершено, список заполнен ("
+                + grants.size() + " объектов, пропущено " + skippedLines.size() + ")");
     }
 
     /**
@@ -137,29 +143,19 @@ public class GrantService implements GrantAnalyzer {
     }
 
     /**
-     * Превращает строки CSV в массив объектов {@link Grant}.
+     * Превращает строки CSV в список объектов {@link Grant}.
      *
-     * <p>Сначала массив создаётся ровно по числу корректных записей (чтобы в нём не было
-     * пустых ячеек), затем заполняется. Если при разборе числа всё же возникнет
-     * {@code NumberFormatException}, строка пропускается, а массив в конце подрезается
-     * через {@link Arrays#copyOf} — поэтому {@code null} в результате не остаётся.</p>
+     * <p>{@code ArrayList} растёт сам, поэтому достаточно одного прохода: каждая корректная
+     * строка сразу превращается в объект и добавляется через {@code add()}. Если при
+     * разборе числа всё же возникнет {@code NumberFormatException}, строка пропускается
+     * и попадает в {@code skippedLines} — пустых элементов в списке не бывает.</p>
      *
      * @param dataLines строки данных из файла
-     * @return массив только корректных грантов
+     * @return список только корректных грантов
      */
-    private Grant[] buildGrants(List<String> dataLines) {
-        // Первый проход: сколько записей годится.
-        int validCount = 0;
-        for (String line : dataLines) {
-            if (isValidRecord(parseCsvLine(line))) {
-                validCount++;
-            }
-        }
+    private List<Grant> buildGrants(List<String> dataLines) {
+        List<Grant> result = new ArrayList<>();
 
-        Grant[] result = new Grant[validCount];
-        int index = 0;
-
-        // Второй проход: создаём объекты для корректных строк.
         for (String line : dataLines) {
             List<String> fields = parseCsvLine(line);
 
@@ -169,23 +165,20 @@ public class GrantService implements GrantAnalyzer {
             }
 
             try {
-                result[index] = new Grant(
+                result.add(new Grant(
                         fields.get(0),                                  // companyName
                         fields.get(1),                                  // streetName
                         new BigDecimal(cleanAmount(fields.get(2))),     // grantAmount
                         Integer.parseInt(fields.get(3).trim()),         // fiscalYear
                         fields.get(4),                                  // businessType
                         Integer.parseInt(fields.get(5).trim())          // jobsCount
-                );
-                index++;
+                ));
             } catch (NumberFormatException e) {
                 // Страховка: строка, которая прошла проверку, но всё-таки не разобралась.
                 skippedLines.add(line);
             }
         }
-
-        // Если что-то пропустили на втором проходе — убираем «хвост» массива.
-        return Arrays.copyOf(result, index);
+        return result;
     }
 
     /**
@@ -260,20 +253,20 @@ public class GrantService implements GrantAnalyzer {
     }
 
     /**
-     * Возвращает копию массива грантов.
+     * Возвращает неизменяемую копию списка грантов.
      *
-     * <p>Копия защищает внутреннее состояние сервиса: вызывающий код может менять
-     * свой массив, и это не повлияет на данные сервиса.</p>
+     * <p>{@link List#copyOf} защищает внутреннее состояние сервиса: вызывающий код не может
+     * изменить список (например, удалить элемент), и данные сервиса остаются целыми.</p>
      *
-     * @return массив объектов Grant
+     * @return список объектов Grant только для чтения
      */
-    public Grant[] getGrants() {
-        return Arrays.copyOf(grants, grants.length);
+    public List<Grant> getGrants() {
+        return List.copyOf(grants);
     }
 
-    /** @return количество грантов в массиве */
+    /** @return количество грантов в списке */
     public int size() {
-        return grants.length;
+        return grants.size();
     }
 
     /** @return количество строк, которые были пропущены как некорректные */
@@ -319,7 +312,7 @@ public class GrantService implements GrantAnalyzer {
      * РЕАЛИЗАЦИЯ ИНТЕРФЕЙСА {@link GrantAnalyzer}: ищет компанию с самым большим грантом
      * среди записей указанного типа бизнеса.
      *
-     * <p>Алгоритм — один проход по уже загруженному массиву {@code grants} (файл повторно
+     * <p>Алгоритм — один проход по уже загруженному списку {@code grants} (файл повторно
      * не читается):</p>
      * <ol>
      *   <li>тип бизнеса нормализуется ({@code trim()}) и сравнивается без учёта регистра,
@@ -359,5 +352,46 @@ public class GrantService implements GrantAnalyzer {
             }
         }
         return best == null ? null : best.getCompanyName();
+    }
+
+    /**
+     * РЕАЛИЗАЦИЯ ВТОРОГО ПРАВИЛА {@link GrantAnalyzer}: сумма рабочих мест по типам бизнеса
+     * за указанный фискальный год.
+     *
+     * <p>Алгоритм — один проход по списку {@code grants}:</p>
+     * <ol>
+     *   <li>записи другого года пропускаются ({@code fiscalYear != year});</li>
+     *   <li>для каждой подходящей записи к сумме её типа прибавляется {@code jobsCount};</li>
+     *   <li>тип, встретившийся впервые, добавляется в {@link LinkedHashMap}, поэтому порядок
+     *       в результате совпадает с порядком появления типов в файле;</li>
+     *   <li>{@code merge(..., Integer::sum)} заменяет «взять, прибавить, положить обратно»
+     *       одной операцией и корректно работает, когда ключа ещё нет.</li>
+     * </ol>
+     *
+     * <p>Пример: для 2014 года результат содержит 37 типов, а сумма всех значений — 825
+     * рабочих мест.</p>
+     *
+     * @param fiscalYear фискальный год (например, 2014)
+     * @return отображение «тип бизнеса → суммарное количество рабочих мест»; пустая карта,
+     *         если записей за такой год нет
+     */
+    @Override
+    public Map<String, Integer> sumJobsByBusinessType(int fiscalYear) {
+        Map<String, Integer> jobsByType = new LinkedHashMap<>();
+
+        for (Grant grant : grants) {
+            if (grant.getFiscalYear() != fiscalYear) {
+                continue;
+            }
+            // Пустой тип пропускаем: группировать записи без названия деятельности некуда.
+            String businessType = grant.getBusinessType() == null
+                    ? ""
+                    : grant.getBusinessType().trim();
+            if (businessType.isEmpty()) {
+                continue;
+            }
+            jobsByType.merge(businessType, grant.getJobsCount(), Integer::sum);
+        }
+        return jobsByType;
     }
 }

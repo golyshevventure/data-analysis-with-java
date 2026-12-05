@@ -172,6 +172,28 @@
 - [x] ✅ Проверка через переменную типа интерфейса (`GrantAnalyzer analyzer = new GrantService()`): полиморфизм работает.
 - [x] ✅ Реальные результаты: `Restaurant` → `Ivy & Coney`, `restaurant` → тот же, `Hair Salon` → `Magic Fingers Hair Salon`, `Salon/Barbershop` → `Gwynn Inc. dba Halcyon`, `Gym` → `Fit Physique, Inc. dba City Fitness Gym`, `Retail` → `Le Bustiere Boutique, LLC`, `Antique Store` → `MFJ, LLC t/a Hunted House`, неизвестный тип / `null` / пустая строка → `null`.
 
+## 11. Новая задача: ArrayList + второй метод бизнес-логики (ТЕКУЩАЯ РАБОТА)
+
+**Условие (кратко):** заменить работу с массивами на `ArrayList` (объекты — в список, методы бизнес-логики — на коллекцию); реализовать второй метод по варианту: принимает фискальный год, возвращает типы бизнеса с суммой рабочих мест за этот год; объявить метод в интерфейсе.
+
+### Этап 11.1 — Массив → `ArrayList`
+- [x] ✅ `GrantService`: поле `Grant[] grants` заменено на `List<Grant> grants = new ArrayList<>()`.
+- [x] ✅ `buildGrants` упрощён: один проход, `result.add(new Grant(...))`, без предварительного подсчёта и `Arrays.copyOf` (список растёт сам).
+- [x] ✅ `getGrants()` → `List<Grant>` (`List.copyOf`), `size()` → `grants.size()`, диагностика и итог — по размеру списка.
+- [x] ✅ `findCompanyWithMaxGrant` и `printAll` работают с коллекцией (for-each).
+
+### Этап 11.2 — Второй метод бизнес-логики
+- [x] ✅ В `GrantAnalyzer` объявлен `Map<String, Integer> sumJobsByBusinessType(int fiscalYear)`.
+- [x] ✅ `@FunctionalInterface` снят: с двумя абстрактными методами эта аннотация не компилируется.
+- [x] ✅ Реализация в `GrantService`: фильтр по году, группировка по типу, `merge(..., Integer::sum)`, `LinkedHashMap` (порядок появления типов в файле), пустой тип пропускается.
+- [x] ✅ Возврат — `Map<String, Integer>`: ключ «тип бизнеса», значение «сумма рабочих мест»; для года без записей — пустая карта.
+
+### Этап 11.3 — Проверка
+- [x] ✅ Сборка `javac -Xlint:all -proc:full` (JDK 27 + Lombok 1.18.48), exit 0.
+- [x] ✅ `main`: 218 объектов, 2 пропуска, итог `Всего записей в списке: 218 (пропущено некорректных: 2)`.
+- [x] ✅ Независимая сверка с расчётом на Python: все 5 лет совпали построчно (`diff` пуст) — 2012: 13 типов/100 мест, 2013: 17/153, 2014: 37/825, 2015: 17/678, 2016: 57/1863; 1999 → пустая карта.
+- [x] ✅ Первый метод не сломан: `Restaurant` → `Ivy & Coney`, `Hair Salon` → `Magic Fingers Hair Salon`, `Gym` → `Fit Physique, Inc. dba City Fitness Gym`, неизвестный тип/`null` → `null`.
+
 ## Журнал (продолжение — текущая задача)
 
 | Дата/время | Этап | Что сделано | Статус |
@@ -187,3 +209,6 @@
 | 2026-12-06 00:05 | 10.1 | Создан `GrantAnalyzer.java` (`@FunctionalInterface`, метод `findCompanyWithMaxGrant`) | ✅ |
 | 2026-12-06 00:05 | 10.2 | `GrantService implements GrantAnalyzer`, один проход по массиву, `BigDecimal.compareTo` | ✅ |
 | 2026-12-06 00:06 | 10.3 | Сборка + проверка через `GrantAnalyzer analyzer = new GrantService()`: 8 типов, `null`-случаи — OK | ✅ |
+| 2026-12-06 00:20 | 11.1 | `Grant[]` заменён на `ArrayList<Grant>`; `buildGrants` — один проход с `add()` | ✅ |
+| 2026-12-06 00:20 | 11.2 | Второй метод `sumJobsByBusinessType(int)` объявлен в интерфейсе и реализован; `@FunctionalInterface` снят | ✅ |
+| 2026-12-06 00:21 | 11.3 | Сборка exit 0; `diff` с независимым Python-расчётом по 5 годам пуст; `main` — 218 записей | ✅ |

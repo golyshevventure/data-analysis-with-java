@@ -1,7 +1,7 @@
 # Grants — учебный проект по Java (Java for Data Science)
 
 Программа читает CSV-файл с грантами, отбрасывает некорректные строки, превращает каждую
-корректную запись в объект класса `Grant`, складывает объекты в **массив** и печатает их.
+корректную запись в объект класса `Grant`, складывает объекты в **ArrayList** и печатает их.
 
 ## Структура проекта
 
@@ -10,8 +10,8 @@ Grants/
 ├─ pom.xml                         Maven: Java 27, зависимость Lombok
 ├─ src/main/java/
 │  ├─ Grant.java                   класс данных (+ Lombok, метод print())
-│  ├─ GrantAnalyzer.java           интерфейс: компания с максимальным грантом по типу
-│  ├─ GrantService.java            бизнес-логика: чтение CSV, массив, реализация интерфейса
+│  ├─ GrantAnalyzer.java           интерфейс: два бизнес-правила (макс. грант, места по годам)
+│  ├─ GrantService.java            бизнес-логика: чтение CSV, ArrayList, реализация интерфейса
 │  └─ main.java                    точка входа: создать сервис и напечатать результат
 ├─ src/main/resources/
 │  └─ Гранты.csv                   данные: 221 строка = 1 заголовок + 220 записей
@@ -28,7 +28,7 @@ main                 «пульт»      создать GrantService и попр
   │  new GrantService()
   ▼
 GrantService         «мозг»       читает файл, проверяет строки,
-  │                               создаёт Grant[] — всё в КОНСТРУКТОРЕ
+  │                               создаёт ArrayList&lt;Grant&gt; — всё в КОНСТРУКТОРЕ
   │  new Grant(...)
   ▼
 Grant                «данные»    хранит поля одной записи, печатает себя print()
@@ -50,7 +50,8 @@ Grant                «данные»    хранит поля одной зап
 4. Проверяет запись: если полей не 6, или пусты сумма/год/рабочие места, или числа не
    разбираются — строка **пропускается** (обработка ошибок через `try-catch`).
 5. Для каждой корректной строки создаёт **объект `Grant`** (через конструктор всех полей).
-6. Складывает объекты в **массив `Grant[]`**, размер которого = числу корректных записей.
+6. Складывает объекты в **`ArrayList<Grant>`** через `add()` — размер знать заранее не нужно,
+   список растёт сам, пустых ячеек в нём не бывает.
 
 Дальше `main` только выводит результат:
 
@@ -59,25 +60,28 @@ Grant                «данные»    хранит поля одной зап
 
 **Ожидаемый результат запуска:** 2 диагностические строки сервиса + 218 строк-грантов +
 2 сообщения о пропущенных строках + итоговая строка
-`Всего записей в массиве: 218 (пропущено некорректных: 2)`.
+`Всего записей в списке: 218 (пропущено некорректных: 2)`.
 
 ## Интерфейс `GrantAnalyzer`
 
-Один метод — одно бизнес-правило:
+Два бизнес-правила — два метода. Аннотации `@FunctionalInterface` здесь больше нет:
+она допустима только при одном абстрактном методе.
 
 ```java
-@FunctionalInterface
 public interface GrantAnalyzer {
     String findCompanyWithMaxGrant(String businessType);
+    Map<String, Integer> sumJobsByBusinessType(int fiscalYear);
 }
 ```
 
-`GrantService implements GrantAnalyzer`: метод проходит по уже загруженному массиву
-(файл повторно не читается), сравнивает `businessType` без учёта регистра и крайних
-пробелов, а суммы — через `BigDecimal.compareTo`. При равных суммах возвращается первая
-запись в файле. Если записей такого типа нет (или передан `null`/пустая строка) — `null`.
+`GrantService implements GrantAnalyzer`; оба метода проходят по уже загруженному
+`ArrayList` (файл повторно не читается).
 
-Пример (проверено на реальных данных):
+### `findCompanyWithMaxGrant(String businessType)`
+
+Сравнивает `businessType` без учёта регистра и крайних пробелов, суммы — через
+`BigDecimal.compareTo`. При равных суммах возвращается первая запись в файле.
+Если записей такого типа нет (или передан `null`/пустая строка) — `null`.
 
 | Аргумент | Результат |
 |---|---|
@@ -87,6 +91,23 @@ public interface GrantAnalyzer {
 | `"Gym"` | `Fit Physique, Inc. dba City Fitness Gym` |
 | `"Retail"` | `Le Bustiere Boutique, LLC` |
 | `"Нет такого"` | `null` |
+
+### `sumJobsByBusinessType(int fiscalYear)`
+
+Возвращает `Map<String, Integer>`: ключ — тип бизнеса, значение — сумма `jobsCount`
+всех записей этого типа за указанный год. `LinkedHashMap` сохраняет порядок появления
+типов в файле. Если записей за год нет — пустая карта.
+
+Проверено на реальных данных:
+
+| Год | Типов | Всего рабочих мест | Примеры |
+|---|---|---|---|
+| 2012 | 13 | 100 | `Clothing Store` → 12, `Bicycle Store` → 14 |
+| 2013 | 17 | 153 | `Child Development Center` → 12, `Grocery Store` → 10 |
+| 2014 | 37 | 825 | `Salon/Barbershop` → 112, `Restaurant` → 48, `Coffee Shop` → 24 |
+| 2015 | 17 | 678 | `Restaurant/Eatery` → 163, `Digital Marketing` → 137 |
+| 2016 | 57 | 1863 | `Restaurant` → 565, `Creative Production Agency` → 69 |
+| 1999 | 0 | 0 | пустая карта |
 
 ## Поля класса `Grant` (все приватные)
 
@@ -114,7 +135,7 @@ public interface GrantAnalyzer {
 ### Вариант 2. Из командной строки (JDK 27 + jar Lombok)
 ```bash
 javac -proc:full -encoding UTF-8 -cp lombok-1.18.48.jar -d out \
-      src/main/java/Grant.java src/main/java/GrantService.java src/main/java/main.java
+      src/main/java/*.java
 java -cp "out:src/main/resources" main        # Linux/macOS
 java -cp "out;src/main/resources" main        # Windows
 ```
