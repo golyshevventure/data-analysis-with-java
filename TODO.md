@@ -130,7 +130,50 @@
       («Fabulous Kids…», `,,,,,0`); итог `Всего записей в массиве: 218 (пропущено некорректных: 2)`.
       `javap` подтвердил генерацию get/set/toString/equals/hashCode и обоих конструкторов.
 
+## 9. Новая задача: класс бизнес-логики (ТЕКУЩАЯ РАБОТА)
+
+**Условие (кратко):** создать класс для бизнес-логики; перенести в него чтение файла данных и заполнение массива объектов; создать объект этого класса в `main`; убедиться, что создание объекта инициирует чтение файла.
+
+### Этап 9.1 — Класс `GrantService`
+- [x] ✅ Создан `src/main/java/GrantService.java`.
+- [x] ✅ Чтение ресурса перенесено из `main` в конструктор сервиса: `new GrantService()` сразу читает файл.
+- [x] ✅ Заполнение массива `Grant[]` перенесено в `GrantService.buildGrants()` (размер = числу корректных записей).
+- [x] ✅ Разбор CSV, проверка записей и очистка суммы — приватные методы сервиса.
+- [x] ✅ Ошибки: нет файла / ошибка ввода-вывода → `IllegalStateException`; битые строки копятся в `skippedLines`.
+- [x] ✅ API сервиса: `getGrants()`, `size()`, `getSkippedCount()`, `getSkippedLines()`, `printAll()`, `printSkipped()`.
+- [x] ✅ Подробные Javadoc/комментарии, схема «main → GrantService → Grant».
+
+### Этап 9.2 — `main`
+- [x] ✅ `main` сокращён: создаёт `GrantService` и печатает результат.
+- [x] ✅ Создание объекта (`new GrantService()`) инициирует чтение — отдельного вызова `read()` нет.
+- [x] ✅ `IllegalStateException` при создании перехватывается, программа не падает с трейсом.
+
+### Этап 9.3 — Проверка
+- [x] ✅ Сборка: `javac -proc:full` на JDK 27 + Lombok 1.18.48, exit 0.
+- [x] ✅ Запуск: первыми идут диагностические строки сервиса, затем 2 пропуска, 218 грантов и итог.
+      `Всего записей в массиве: 218 (пропущено некорректных: 2)`.
+- [x] ✅ `javap Grant` — get/set/toString/equals/hashCode и оба конструктора на месте (Lombok работает).
+
+## 10. Новая задача: интерфейс поиска максимального гранта (ТЕКУЩАЯ РАБОТА)
+
+**Условие (кратко):** объявить интерфейс с одним методом; метод принимает тип бизнеса и возвращает название компании, получившей самый большой грант; реализовать интерфейс в классе бизнес-логики.
+
+### Этап 10.1 — Интерфейс `GrantAnalyzer`
+- [x] ✅ Создан `src/main/java/GrantAnalyzer.java`, помечен `@FunctionalInterface`.
+- [x] ✅ Один метод: `String findCompanyWithMaxGrant(String businessType)`.
+- [x] ✅ В Javadoc зафиксирован контракт: регистр/пробелы не важны, `null` при отсутствии записей, первая запись при равных суммах.
+
+### Этап 10.2 — Реализация в `GrantService`
+- [x] ✅ `GrantService implements GrantAnalyzer`.
+- [x] ✅ Метод `findCompanyWithMaxGrant` добавлен с `@Override`: один проход по массиву, `equalsIgnoreCase`, `BigDecimal.compareTo`, возврат названия компании или `null`.
+
+### Этап 10.3 — Проверка
+- [x] ✅ Сборка `javac -proc:full` (JDK 27 + Lombok 1.18.48), exit 0.
+- [x] ✅ Проверка через переменную типа интерфейса (`GrantAnalyzer analyzer = new GrantService()`): полиморфизм работает.
+- [x] ✅ Реальные результаты: `Restaurant` → `Ivy & Coney`, `restaurant` → тот же, `Hair Salon` → `Magic Fingers Hair Salon`, `Salon/Barbershop` → `Gwynn Inc. dba Halcyon`, `Gym` → `Fit Physique, Inc. dba City Fitness Gym`, `Retail` → `Le Bustiere Boutique, LLC`, `Antique Store` → `MFJ, LLC t/a Hunted House`, неизвестный тип / `null` / пустая строка → `null`.
+
 ## Журнал (продолжение — текущая задача)
+
 | Дата/время | Этап | Что сделано | Статус |
 |---|---|---|---|
 | 2026-11-28 10:10 | 8.1 | `Grant.java`: Lombok `@Data/@NoArgsConstructor/@AllArgsConstructor`, метод `print()`, подробные комментарии | ✅ |
@@ -138,3 +181,9 @@
 | 2026-11-28 10:12 | — | `pom.xml`: зависимость Lombok 1.18.48 (provided) + maven-compiler-plugin `proc=full` | ✅ |
 | 2026-11-28 10:14 | 8.3 | Созданы `README.md` и `docs/lombok.md` (объяснение Lombok + ASCII/mermaid схемы) | ✅ |
 | 2026-11-28 10:15 | 8.4 | Компиляция JDK 27 + Lombok, запуск: 218 записей, 2 пропуска — OK | ✅ |
+| 2026-12-05 22:06 | 9.1 | Создан `GrantService.java`: чтение CSV и заполнение массива в конструкторе | ✅ |
+| 2026-12-05 22:06 | 9.2 | `main.java` сокращён до создания сервиса и вывода результата | ✅ |
+| 2026-12-05 22:08 | 9.3 | Сборка и запуск на JDK 27 + Lombok: 218 объектов, 2 пропуска | ✅ |
+| 2026-12-06 00:05 | 10.1 | Создан `GrantAnalyzer.java` (`@FunctionalInterface`, метод `findCompanyWithMaxGrant`) | ✅ |
+| 2026-12-06 00:05 | 10.2 | `GrantService implements GrantAnalyzer`, один проход по массиву, `BigDecimal.compareTo` | ✅ |
+| 2026-12-06 00:06 | 10.3 | Сборка + проверка через `GrantAnalyzer analyzer = new GrantService()`: 8 типов, `null`-случаи — OK | ✅ |
