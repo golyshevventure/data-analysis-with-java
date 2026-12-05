@@ -5,9 +5,11 @@ import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * КЛАСС БИЗНЕС-ЛОГИКИ программы: читает CSV-файл с грантами и заполняет коллекцию объектов {@link Grant}.
@@ -18,7 +20,7 @@ import java.util.Map;
  * <pre>
  *   main          — «пульт»: создать сервис и попросить его напечатать результат;
  *   GrantService  — «мозг»: найти файл, прочитать строки, проверить их,
- *                   разобрать поля, создать объекты Grant и сложить их в ArrayList;
+ *                   разобрать поля и разложить объекты Grant по Map (id → Grant);
  *   Grant         — «данные»: хранить поля одной записи и уметь себя печатать.
  * </pre>
  *
@@ -28,7 +30,7 @@ import java.util.Map;
  *   GrantService service = new GrantService();
  * </pre>
  *
- * <p>уже означает «прочитай файл и заполни список». Отдельный метод {@code read()} или
+ * <p>уже означает «прочитай файл и заполни хранилище». Отдельный метод {@code read()} или
  * {@code load()} вызывать не нужно и нельзя забыть: объект не может существовать
  * в «полуготовом» виде — либо он создан вместе с данными, либо создание завершилось
  * исключением. Это называется «инициализация в конструкторе».</p>
@@ -38,15 +40,20 @@ import java.util.Map;
  *   <li>запоминает путь к ресурсу (по умолчанию {@code /Гранты.csv});</li>
  *   <li>открывает ресурс из classpath и читает все непустые строки данных
  *       (первая строка-заголовок пропускается);</li>
- *   <li>создаёт {@code ArrayList<Grant>} и добавляет в него объект для каждой корректной
- *       строки, а некорректные строки складывает в список {@code skippedLines};</li>
- *   <li>сохраняет готовый список в поле {@code grants}.</li>
+ *   <li>создаёт {@code Map<Integer, Grant>} и кладёт каждый корректный объект под очередной
+ *       идентификатор (1, 2, 3, ...), а некорректные строки складывает в {@code skippedLines};</li>
+ *   <li>сохраняет готовую карту в поле {@code grants}.</li>
  * </ol>
  *
- * <p><b>Почему {@code ArrayList}, а не массив.</b> Массив требует заранее знать точный
- * размер: пришлось бы сначала считать корректные строки, а потом создавать массив.
- * {@code ArrayList} растёт сам при каждом {@code add()}, поэтому достаточно одного прохода
- * по строкам, и в списке не бывает пустых ({@code null}) ячеек.</p>
+ * <p><b>Почему {@code Map}, а не список.</b> Каждой записи присваивается идентификатор,
+ * и объект хранится по ключу. Тогда {@code get(id)}, {@code replace(id, grant)} и
+ * {@code remove(id)} работают напрямую по ключу, без перебора всей коллекции.
+ * {@link LinkedHashMap} дополнительно сохраняет порядок вставки, поэтому вывод идёт
+ * в том же порядке, что и в файле.</p>
+ *
+ * <p><b>Операции над хранилищем:</b> {@link #addGrant(Grant)} — вставка,
+ * {@link #updateGrant(int, Grant)} — изменение, {@link #removeGrant(int)} — удаление,
+ * {@link #getGrant(int)} — чтение одной записи по идентификатору.</p>
  *
  * <p><b>Обработка ошибок:</b> поток закрывается автоматически (try-with-resources),
  * ошибки ввода-вывода и отсутствие файла превращаются в {@link IllegalStateException}
@@ -63,11 +70,14 @@ public class GrantService implements GrantAnalyzer {
     private final String resourcePath;
 
     /**
-     * Готовый список грантов. Выбран {@code ArrayList}: размер не нужно знать заранее,
-     * список растёт по мере добавления. Поле {@code final}: саму коллекцию нельзя
-     * заменить другой после конструктора, поэтому она всегда соответствует файлу.
+     * Хранилище грантов: ключ — идентификатор записи (1, 2, 3, ...), значение — объект
+     * {@link Grant}. {@link LinkedHashMap} сохраняет порядок вставки (порядок файла),
+     * а доступ по ключу не требует перебора всей коллекции.
      */
-    private final List<Grant> grants;
+    private final Map<Integer, Grant> grants;
+
+    /** Следующий свободный идентификатор для новых записей. Удалённые id не переиспользуются. */
+    private int nextId = 1;
 
     /** Строки, которые не удалось превратить в объект Grant (для отчёта). */
     private final List<String> skippedLines = new ArrayList<>();
@@ -87,7 +97,7 @@ public class GrantService implements GrantAnalyzer {
      * Создаёт сервис для указанного ресурса и сразу читает его.
      *
      * <p>Именно здесь, в конструкторе, выполняются шаги 2–4 из описания класса:
-     * чтение строк, создание списка и его заполнение.
+     * чтение строк, создание карты и её заполнение.
      * После возврата из конструктора объект полностью готов к работе.</p>
      *
      * @param resourcePath путь к CSV в classpath (начинается с «/»)
@@ -104,10 +114,10 @@ public class GrantService implements GrantAnalyzer {
         List<String> dataLines = readDataLines();
         this.totalDataLines = dataLines.size();
 
-        // Шаги 3–4: создаём список и добавляем в него объекты Grant.
+        // Шаги 3–4: создаём карту и раскладываем по ней объекты Grant под их id.
         this.grants = buildGrants(dataLines);
 
-        System.out.println("GrantService: чтение завершено, список заполнен ("
+        System.out.println("GrantService: чтение завершено, карта заполнена ("
                 + grants.size() + " объектов, пропущено " + skippedLines.size() + ")");
     }
 
@@ -143,18 +153,18 @@ public class GrantService implements GrantAnalyzer {
     }
 
     /**
-     * Превращает строки CSV в список объектов {@link Grant}.
+     * Превращает строки CSV в карту объектов {@link Grant}.
      *
-     * <p>{@code ArrayList} растёт сам, поэтому достаточно одного прохода: каждая корректная
-     * строка сразу превращается в объект и добавляется через {@code add()}. Если при
-     * разборе числа всё же возникнет {@code NumberFormatException}, строка пропускается
-     * и попадает в {@code skippedLines} — пустых элементов в списке не бывает.</p>
+     * <p>Каждый корректной строке присваивается идентификатор: {@code nextId} увеличивается
+     * на единицу, и объект кладётся в карту через {@code put(id, grant)}. Если при разборе
+     * числа всё же возникнет {@code NumberFormatException}, строка пропускается и попадает
+     * в {@code skippedLines}; идентификатор при этом не расходуется.</p>
      *
      * @param dataLines строки данных из файла
-     * @return список только корректных грантов
+     * @return карта «идентификатор → корректный грант» в порядке файла
      */
-    private List<Grant> buildGrants(List<String> dataLines) {
-        List<Grant> result = new ArrayList<>();
+    private Map<Integer, Grant> buildGrants(List<String> dataLines) {
+        Map<Integer, Grant> result = new LinkedHashMap<>();
 
         for (String line : dataLines) {
             List<String> fields = parseCsvLine(line);
@@ -165,14 +175,17 @@ public class GrantService implements GrantAnalyzer {
             }
 
             try {
-                result.add(new Grant(
+                // Сначала создаём объект, и только потом занимаем id: если конструктор
+                // бросит исключение, номер останется свободным.
+                Grant grant = new Grant(
                         fields.get(0),                                  // companyName
                         fields.get(1),                                  // streetName
                         new BigDecimal(cleanAmount(fields.get(2))),     // grantAmount
                         Integer.parseInt(fields.get(3).trim()),         // fiscalYear
                         fields.get(4),                                  // businessType
                         Integer.parseInt(fields.get(5).trim())          // jobsCount
-                ));
+                );
+                result.put(nextId++, grant);
             } catch (NumberFormatException e) {
                 // Страховка: строка, которая прошла проверку, но всё-таки не разобралась.
                 skippedLines.add(line);
@@ -253,20 +266,75 @@ public class GrantService implements GrantAnalyzer {
     }
 
     /**
-     * Возвращает неизменяемую копию списка грантов.
+     * Возвращает неизменяемую копию хранилища «идентификатор → грант».
      *
-     * <p>{@link List#copyOf} защищает внутреннее состояние сервиса: вызывающий код не может
-     * изменить список (например, удалить элемент), и данные сервиса остаются целыми.</p>
+     * <p>Копия защищает внутреннее состояние сервиса: вызывающий код не может изменить
+     * карту напрямую и обойти операции {@code add/update/remove}. Порядок записей
+     * сохраняется (копия тоже {@link LinkedHashMap}).</p>
      *
-     * @return список объектов Grant только для чтения
+     * @return карта «id → Grant» только для чтения
      */
-    public List<Grant> getGrants() {
-        return List.copyOf(grants);
+    public Map<Integer, Grant> getGrants() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(grants));
     }
 
-    /** @return количество грантов в списке */
+    /** @return количество грантов в хранилище */
     public int size() {
         return grants.size();
+    }
+
+    /**
+     * ВСТАВКА: добавляет новый грант и присваивает ему следующий свободный идентификатор.
+     *
+     * <p>Идентификаторы выдаются по возрастанию (после загрузки файла — начиная с 219)
+     * и никогда не переиспользуются: удаление записи не освобождает её номер для новой.</p>
+     *
+     * @param grant новый грант; не может быть {@code null}
+     * @return идентификатор, под которым запись сохранена
+     * @throws NullPointerException если {@code grant == null}
+     */
+    public int addGrant(Grant grant) {
+        Objects.requireNonNull(grant, "grant");
+        int id = nextId++;
+        grants.put(id, grant);
+        return id;
+    }
+
+    /**
+     * ЧТЕНИЕ: возвращает грант по идентификатору.
+     *
+     * @param id идентификатор записи
+     * @return объект Grant или {@code null}, если такого id нет
+     */
+    public Grant getGrant(int id) {
+        return grants.get(id);
+    }
+
+    /**
+     * ИЗМЕНЕНИЕ: заменяет грант с указанным идентификатором новым объектом.
+     *
+     * <p>{@link Map#replace} меняет значение только у существующего ключа: если id
+     * не найден, карта не пополняется «случайной» записью, а метод возвращает {@code null}.
+     * Позиция записи при замене сохраняется.</p>
+     *
+     * @param id    идентификатор изменяемой записи
+     * @param grant новый объект Grant (полностью заменяет старый)
+     * @return предыдущий объект или {@code null}, если id не найден
+     * @throws NullPointerException если {@code grant == null}
+     */
+    public Grant updateGrant(int id, Grant grant) {
+        Objects.requireNonNull(grant, "grant");
+        return grants.replace(id, grant);
+    }
+
+    /**
+     * УДАЛЕНИЕ: удаляет запись по идентификатору.
+     *
+     * @param id идентификатор записи
+     * @return удалённый объект или {@code null}, если такого id нет
+     */
+    public Grant removeGrant(int id) {
+        return grants.remove(id);
     }
 
     /** @return количество строк, которые были пропущены как некорректные */
@@ -293,7 +361,7 @@ public class GrantService implements GrantAnalyzer {
      * Печатает все гранты: для каждого объекта вызывается его собственный {@link Grant#print()}.
      */
     public void printAll() {
-        for (Grant grant : grants) {
+        for (Grant grant : grants.values()) {
             grant.print();
         }
     }
@@ -339,7 +407,7 @@ public class GrantService implements GrantAnalyzer {
         }
 
         Grant best = null;
-        for (Grant grant : grants) {
+        for (Grant grant : grants.values()) {
             // Пропускаем записи другого типа. null-проверка — страховка на случай
             // пустого поля businessType в данных.
             if (grant.getBusinessType() == null
@@ -379,7 +447,7 @@ public class GrantService implements GrantAnalyzer {
     public Map<String, Integer> sumJobsByBusinessType(int fiscalYear) {
         Map<String, Integer> jobsByType = new LinkedHashMap<>();
 
-        for (Grant grant : grants) {
+        for (Grant grant : grants.values()) {
             if (grant.getFiscalYear() != fiscalYear) {
                 continue;
             }
